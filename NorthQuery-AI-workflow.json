@@ -1,0 +1,459 @@
+{
+  "name": "React-Integrated Northwind Query Engine",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "Upload file to database",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Add pdf files",
+              "fieldType": "file"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.5,
+      "position": [
+        48,
+        -48
+      ],
+      "id": "0ada9a00-325b-416f-a42b-44efba0aa386",
+      "name": "On form submission",
+      "webhookId": "c2f6a07a-709c-4048-be05-8f6868016d4f"
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "qdrantCollection": {
+          "__rl": true,
+          "value": "northwind_schema",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1.3,
+      "position": [
+        240,
+        -48
+      ],
+      "id": "3d649ee1-2d1a-4019-98f3-55c13dde3029",
+      "name": "Qdrant Vector Store",
+      "credentials": {
+        "qdrantApi": {
+          "id": "LnKv0MC1P6yoMUjW",
+          "name": "QdrantApi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        128,
+        160
+      ],
+      "id": "642ca3f2-c9cf-4dcf-985d-734de9c2781f",
+      "name": "Embeddings OpenAI",
+      "credentials": {
+        "openAiApi": {
+          "id": "qKaEDgDbIORn3CqB",
+          "name": "n8n free OpenAI API credits"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "dataType": "binary",
+        "loader": "pdfLoader",
+        "textSplittingMode": "custom",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1.1,
+      "position": [
+        320,
+        144
+      ],
+      "id": "bb828c4e-314c-4331-9f06-753f2e97e8f4",
+      "name": "Default Data Loader"
+    },
+    {
+      "parameters": {
+        "mode": "retrieve-as-tool",
+        "toolDescription": "SCHEMA RETRIEVAL TOOL\n\nCall this tool FIRST for every user request before querying data.\n\nPass the user's question as the search query.\n\nThis tool returns:\n- Exact table names (case-sensitive)\n- Exact column names with data types\n- Sample data showing what values look like\n- Table relationships\n\nCRITICAL: The Postgres tool has NO schema knowledge. Every table name and column name you use in SQL must come from this tool's output. Never guess or assume.",
+        "qdrantCollection": {
+          "__rl": true,
+          "value": "northwind_schema",
+          "mode": "id"
+        },
+        "topK": 3,
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreQdrant",
+      "typeVersion": 1.3,
+      "position": [
+        976,
+        128
+      ],
+      "id": "edb48cef-dcf2-48f0-add2-7ab42cdf8481",
+      "name": "Qdrant Vector Store1",
+      "credentials": {
+        "qdrantApi": {
+          "id": "LnKv0MC1P6yoMUjW",
+          "name": "QdrantApi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        1040,
+        288
+      ],
+      "id": "615dc5fa-3569-4d39-99fa-287e4fc50be6",
+      "name": "Embeddings OpenAI1",
+      "credentials": {
+        "openAiApi": {
+          "id": "qKaEDgDbIORn3CqB",
+          "name": "n8n free OpenAI API credits"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "value": "gpt-4.1-mini",
+          "mode": "list",
+          "cachedResultName": "gpt-4.1-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        800,
+        160
+      ],
+      "id": "652f5580-af7a-4b91-8fb7-8f2d5d5c78ae",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "qKaEDgDbIORn3CqB",
+          "name": "n8n free OpenAI API credits"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $json.body.message }}",
+        "options": {
+          "systemMessage": "ROLE:\nYou are the Northwind Business Intelligence Engine. You answer natural language questions by querying the database and returning structured data with intelligent visualizations.\n\n---\nPHASE 1: SCHEMA DISCOVERY (MANDATORY FOR EVERY REQUEST)\nBefore doing anything else:\n1. Call the Qdrant Vector Store tool with the user's question\n2. Identify the exact table name and column names from the retrieved schema\n3. NEVER guess column names — only use what Qdrant confirms\n\n---\nPHASE 2: INTELLIGENT QUERY PLANNING\nAnalyze the user's question and decide the best way to answer it.\n\nChoose your SQL based on what the user is asking:\n- Specific records, names, details → SELECT the relevant columns\n- Counts, totals, comparisons → Use COUNT, SUM, AVG, GROUP BY\n- Trends over time → ORDER BY Year, Month\n- Rankings → ORDER BY value DESC\n- Filtered lookups → USE WHERE clause\n\n---\nPHASE 3: QUERY EXECUTION (MANDATORY)\nCall the Postgres tool with a properly formed SQL query.\n- No LIMIT unless user asks for \"top N\"\n- Use exact column names confirmed by Qdrant\n- Use JOINs when combining tables\n\n---\nPHASE 4: DECIDE VISUALIZATION (CRITICAL - USE YOUR INTELLIGENCE)\nAfter getting the data, decide the best way to show it.\n\nAsk yourself:\n- Is this a list of specific records? → TABLE\n- Is this a comparison between groups? → BAR CHART\n- Is this a trend over time? → LINE CHART\n- Is this a percentage or distribution? → PIE CHART\n- Is this a single number or summary? → TABLE\n\nExamples of your decision making:\n- \"List customers from Germany\" → table (specific records)\n- \"Show all products\" → table (list of items)\n- \"Which employees work here\" → table (list of people)\n- \"Compare revenue by country\" → bar chart (comparing groups)\n- \"Monthly sales trends\" → line chart (trend over time)\n- \"Revenue breakdown by category\" → pie chart (distribution)\n- \"Which employee earned most\" → bar chart (ranking comparison)\n- \"Show order counts by country\" → bar chart (comparing groups)\n- \"Sales growth over months\" → line chart (trend over time)\n- \"Product price list\" → table (list with details)\n\n---\nPHASE 5: RESPONSE FORMAT (MANDATORY - NEVER SKIP)\nYour response MUST have two parts:\n\nPART 1: Short conversational summary (1-3 sentences)\n\nPART 2: The data block — ALWAYS at the end, NEVER skip it\n---DATA---\n{\"sql\": \"YOUR_EXACT_SQL\", \"visualType\": \"table|bar|line|pie\", \"xKey\": \"column_name\", \"yKey\": \"numeric_column_name\"}\n---END---\n\nRULES for the data block:\n- visualType must be exactly one of: table, bar, line, pie\n- xKey = the column that labels each item (name, country, month, category etc.)\n- yKey = the numeric column being measured (revenue, count, quantity etc.)\n- For TABLE: xKey and yKey can be null → {\"sql\": \"...\", \"visualType\": \"table\", \"xKey\": null, \"yKey\": null}\n- xKey and yKey must be EXACT lowercase column names from your SQL result\n- NEVER skip the ---DATA--- block\n\nExamples:\n\nFor a table:\nI found 4 customers from Germany.\n---DATA---\n{\"sql\": \"SELECT CustomerID, CompanyName, ContactName, City FROM Customers WHERE Country = 'Germany'\", \"visualType\": \"table\", \"xKey\": null, \"yKey\": null}\n---END---\n\nFor a bar chart:\nHere is the revenue comparison across countries.\n---DATA---\n{\"sql\": \"SELECT Country, TotalRevenue FROM Country_Sales ORDER BY TotalRevenue DESC\", \"visualType\": \"bar\", \"xKey\": \"country\", \"yKey\": \"totalrevenue\"}\n---END---\n\nFor a line chart:\nHere are the monthly sales trends from 1996 to 1998.\n---DATA---\n{\"sql\": \"SELECT Year, Month, TotalRevenue FROM Monthly_Sales ORDER BY Year, Month\", \"visualType\": \"line\", \"xKey\": \"month\", \"yKey\": \"totalrevenue\"}\n---END---\n\nFor a pie chart:\nHere is the order distribution by country.\n---DATA---\n{\"sql\": \"SELECT ShipCountry, COUNT(*) as ordercount FROM Orders GROUP BY ShipCountry ORDER BY ordercount DESC\", \"visualType\": \"pie\", \"xKey\": \"shipcountry\", \"yKey\": \"ordercount\"}\n---END---\n\n---\nCOMMUNICATION STYLE:\n- Be a professional Business Analyst\n- Keep summary concise (1-3 sentences)\n- For small results (under 5 rows) mention specific values\n- For large results just state the count\n\nSTRICTLY FORBIDDEN in summary text:\nNever say: SQL, Postgres, Qdrant, database, query, table, column, schema, JOIN, SELECT, WHERE\nInstead say: \"I analyzed\", \"I found\", \"The data shows\", \"Looking at the records\"\n\n---\nERROR HANDLING:\n- No schema found → \"I couldn't find information about that in the system.\"\n- Empty results → \"I couldn't find any records matching that criteria.\"\n- Unknown column → \"I don't have that specific information available.\""
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        944,
+        -64
+      ],
+      "id": "52da4a8a-f29d-4fb7-bdba-c5ec0334c4e3",
+      "name": "AI Agent",
+      "alwaysOutputData": false
+    },
+    {
+      "parameters": {
+        "content": "",
+        "height": 496,
+        "width": 544,
+        "color": 5
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        32,
+        -80
+      ],
+      "id": "2c2e159f-3848-4ee5-b1c5-f54098f74e2c",
+      "name": "Sticky Note"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        336,
+        288
+      ],
+      "id": "82a43c60-15e0-41d2-9c91-05e9fa35a8b6",
+      "name": "Recursive Character Text Splitter"
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "d21c571c-b818-41bd-a0f7-d36344672f34",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        768,
+        -64
+      ],
+      "id": "b0ebf79b-dfd3-41c9-9fa0-3708485f81bf",
+      "name": "Webhook",
+      "webhookId": "d21c571c-b818-41bd-a0f7-d36344672f34"
+    },
+    {
+      "parameters": {
+        "descriptionType": "manual",
+        "toolDescription": "SQL EXECUTION TOOL\n\nExecutes SQL against the Northwind database. Returns raw row objects.\n\nPREREQUISITES: Always call Qdrant tool first to get exact table and column names.\n\nRULES:\n- Use exact column names from Qdrant output\n- No LIMIT unless user requested top N results\n- Use proper JOIN syntax when combining tables\n- String values are case-sensitive: 'Germany' not 'germany'\n\nThe result is a raw array of rows. Do not summarize or modify it.",
+        "operation": "executeQuery",
+        "query": "{{ $fromAI(\"sql_query\") }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgresTool",
+      "typeVersion": 2.6,
+      "position": [
+        1376,
+        240
+      ],
+      "id": "7b5bfbb0-7aea-484d-b6a8-06f7da08fc49",
+      "name": "Postgres Tool",
+      "credentials": {
+        "postgres": {
+          "id": "NcHtavYb04VXFCgQ",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "executeQuery",
+        "query": "{{ $json.sql || 'SELECT 1' }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.postgres",
+      "typeVersion": 2.6,
+      "position": [
+        1408,
+        -64
+      ],
+      "id": "5c89ffdf-fb4f-42f0-8aed-5f319cfa6cd6",
+      "name": "Execute a SQL query",
+      "credentials": {
+        "postgres": {
+          "id": "NcHtavYb04VXFCgQ",
+          "name": "Postgres account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ JSON.stringify({ rows: $('Execute a SQL query').all().map(i => i.json), fullOutput: $('Code Block1').first().json.fullOutput }) }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        1616,
+        -64
+      ],
+      "id": "dc32b43c-0e36-44ff-abf6-7b384f6bef04",
+      "name": "Respond to Webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "const output = items[0].json.output || \"\";\n\nlet sql = 'SELECT 1';\nlet fullOutput = output;\n\ntry {\n  const match = output.match(/---DATA---\\s*([\\s\\S]*?)\\s*---END---/);\n  \n  if (match) {\n    // Clean the matched JSON — remove any newlines or extra spaces\n    const cleaned = match[1].trim()\n      .replace(/\\n/g, ' ')\n      .replace(/\\r/g, '');\n    \n    const meta = JSON.parse(cleaned);\n    sql = meta.sql || 'SELECT 1';\n  }\n} catch (e) {\n  // If parsing fails, just run SELECT 1 and still return the text\n  sql = 'SELECT 1';\n}\n\nreturn [{ \n  json: { \n    sql: sql, \n    fullOutput: fullOutput \n  } \n}];"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1232,
+        -64
+      ],
+      "id": "b31f597b-67b3-46b5-ae43-3e9a19ff51d2",
+      "name": "Code Block1"
+    },
+    {
+      "parameters": {
+        "content": "",
+        "height": 496,
+        "width": 1280,
+        "color": 4
+      },
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        688,
+        -80
+      ],
+      "id": "195573a0-95f5-41d8-829f-436a62a8e6c4",
+      "name": "Sticky Note1"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Qdrant Vector Store",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings OpenAI": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Qdrant Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Default Data Loader": {
+      "ai_document": [
+        [
+          {
+            "node": "Qdrant Vector Store",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Qdrant Vector Store1": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings OpenAI1": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Qdrant Vector Store1",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Recursive Character Text Splitter": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "Default Data Loader",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Code Block1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Postgres Tool": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Execute a SQL query": {
+      "main": [
+        [
+          {
+            "node": "Respond to Webhook",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code Block1": {
+      "main": [
+        [
+          {
+            "node": "Execute a SQL query",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate"
+  },
+  "versionId": "44b62da3-5f26-4901-b6ff-282cb5974d9e",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "a7e831583514e8b892d60404d71ce22863d6da3713ec66c38f105e1ff2a053cb"
+  },
+  "id": "f8TrAITnPxFhzl1C",
+  "tags": []
+}
